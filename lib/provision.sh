@@ -27,6 +27,8 @@ provision_host() {
         exit 0
     fi
 
+    print_banner
+
     local target_user log_dir lock_fd
     target_user=$(resolve_target_user)
     check_driver_conflicts

@@ -119,6 +119,7 @@ class Provisioning(unittest.TestCase):
     def test_stream_provisions_without_cuda_and_reboots_once(self):
         result = self.run_installer("--skip-cuda")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout.count("[ タンブルウィード ]"), 1)
         calls = self.read("state/calls").splitlines()
         self.assertTrue(calls, result.stdout + result.stderr)
         self.assertEqual(calls[-1], "systemctl reboot")

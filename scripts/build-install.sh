@@ -47,5 +47,5 @@ build_bundle() (
 
 mode=${1:-build}
 common=(host runtime codec-plan codecs)
-build_bundle install.sh main provision "${common[@]}" plan config packages desktop provision
+build_bundle install.sh main provision "${common[@]}" plan config packages desktop banner provision
 build_bundle install-codecs.sh install_codecs codecs_entry "${common[@]}" codecs-entry
