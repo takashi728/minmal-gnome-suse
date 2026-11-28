@@ -3,7 +3,7 @@ log() {
 }
 
 die() {
-    log "$*" >&2
+    log_err "$*"
     exit 1
 }
 
@@ -19,10 +19,12 @@ cleanup_workers() {
 
 with_worker_lifecycle() {
     # Bash functions and traps share these locals for the duration of this run.
+    local failure_reporter=$1
+    shift
     local -a worker_order=()
     local -A live_workers=()
     trap 'cleanup_workers' EXIT
-    trap 'report_failure "$?" "$LINENO" "$BASH_COMMAND"' ERR
+    trap '"$failure_reporter" "$?" "$LINENO" "$BASH_COMMAND"' ERR
     trap 'exit 130' INT
     trap 'exit 143' TERM
     "$@"
@@ -92,14 +94,15 @@ validate_host() {
 }
 
 provision_as_root() {
-    local original_user
+    local entry=$1 original_user
+    shift
     original_user=$(id -un)
     sudo -v
     start_worker '' sudo_heartbeat
     # Serialize the full bundle from memory for both file and piped invocations.
     sudo -E TARGET_USER="$original_user" bash -s -- "$@" < <(
-        declare -f main
-        printf 'main "$@"\n'
+        declare -f "$entry"
+        printf '%s "$@"\n' "$entry"
     )
 }
 
@@ -128,10 +131,10 @@ create_run_log_directory() {
 }
 
 create_rollback_snapshot() {
-    local root_filesystem
+    local description=${1:-Pre-Tumbleweed-Provision} root_filesystem
     root_filesystem=$(findmnt -n -o FSTYPE --target /)
     if [[ $root_filesystem == btrfs ]] && command -v snapper >/dev/null; then
-        snapper create --description Pre-Tumbleweed-Provision --userdata important=yes \
+        snapper create --description "$description" --userdata important=yes \
             || log 'Snapper could not create the pre-provisioning snapshot.'
     fi
 }

@@ -1,7 +1,9 @@
 parse_install_options() {
-    local reboot=true cuda_mode=minimal flag
+    local reboot=true cuda_mode=minimal skip_player=false strict=false flag
     for flag in "$@"; do
         case $flag in
+            --skip-player) skip_player=true ;;
+            --strict) strict=true ;;
             --no-reboot) reboot=false ;;
             --skip-cuda|--full-cuda)
                 if [[ $cuda_mode != minimal && $cuda_mode != "${flag#--}" ]]; then
@@ -14,23 +16,7 @@ parse_install_options() {
             *) printf 'Unknown option: %s\n' "$flag"; return 2 ;;
         esac
     done
-    printf '%s %s\n' "$reboot" "$cuda_mode"
-}
-
-first_login_user() {
-    awk -F : '$3 >= 1000 && $3 != 65534 && $6 != "/" && $7 !~ /\/(nologin|false)$/ { print $1; exit }'
-}
-
-cuda_repo_url() {
-    awk -F '|' '{
-        alias = $2
-        gsub(/^[[:space:]]+|[[:space:]]+$/, "", alias)
-        if (alias == "cuda") {
-            uri = $NF
-            gsub(/^[[:space:]]+|[[:space:]]+$/, "", uri)
-            print uri
-        }
-    }'
+    printf '%s %s %s %s\n' "$reboot" "$cuda_mode" "$skip_player" "$strict"
 }
 
 latest_cuda_branch() {

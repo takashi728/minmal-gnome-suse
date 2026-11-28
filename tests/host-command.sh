@@ -12,6 +12,14 @@ case $command_name in
     rpm)
         if [[ $* == '-q openSUSE-repos-Tumbleweed-NVIDIA' ]]; then
             test -e "$state/nvidia-repo"
+        elif [[ $1 == -q && ${2:-} == --requires ]]; then
+            printf '%s\n' 'libavcodec.so.62()(64bit)' 'libavcodec.so.62(LIBAVCODEC_62)(64bit)'
+        elif [[ $1 == -q && ${2:-} == --whatprovides ]]; then
+            printf '%s\n' "$3"
+        elif [[ $* == *'%{VENDOR}'* ]]; then
+            if [[ -f $state/packman-codecs ]]; then printf '%s' 'http://packman.links2linux.de'; else exit 1; fi
+        elif [[ $* == '-q mpv' ]]; then
+            test -f "$state/mpv"
         elif [[ $* == *'%{VERSION}'* ]]; then
             printf '595.99.02\n'
         else
@@ -46,6 +54,32 @@ case $command_name in
         if IFS= read -r unexpected; then exit 91; fi
         case " $* " in
             *' openSUSE-repos-Tumbleweed-NVIDIA '*) touch "$state/nvidia-repo" ;;
+            *' repos '*)
+                printf '%s\n' '1 | oss | OSS | Yes | https://cdn.opensuse.org/tumbleweed/repo/oss/'
+                if [[ -f $state/packman-repo ]]; then
+                    printf '2 | packman-essentials | Essentials | Yes | %s\n' "$(cat "$state/packman-repo")"
+                fi
+                ;;
+            *' addrepo '*' packman-essentials '*)
+                printf '%s\n' "${@: -2:1}" >"$state/packman-repo"
+                ;;
+            *' search '*' packman-essentials '*)
+                printf '%s\n' ' | libavcodec62 | package | 8.1 | x86_64 | packman-essentials'
+                ;;
+            *' install --dry-run '*' packman-essentials '*)
+                case $MOCK_FAILURE in
+                    abi) printf '<problem>nothing provides libavutil</problem>\n'; exit 4 ;;
+                    missing-rpm) exit 104 ;;
+                    io) printf 'I/O error\n'; exit 4 ;;
+                esac
+                printf '<install-summary>\n<to-change-vendor>\n'
+                if [[ $MOCK_FAILURE == mesa-switch ]]; then
+                    printf '<solvable type="package" name="Mesa" repository="packman-essentials"/>\n'
+                fi
+                printf '</to-change-vendor>\n</install-summary>\n'
+                ;;
+            *' install '*' --from packman-essentials '*) touch "$state/packman-codecs" ;;
+            *' install '*' mpv '*) touch "$state/mpv" ;;
             *' search '*)
                 printf '%s\n' '  | cuda-compiler-13-12 | package | 13.12 | x86_64 | cuda' \
                     '  | cuda-compiler-13-5 | package | 13.5 | x86_64 | cuda' \

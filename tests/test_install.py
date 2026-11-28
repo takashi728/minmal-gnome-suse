@@ -6,6 +6,7 @@ from pathlib import Path
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "install.sh"
+CODECS = SCRIPT.with_name("install-codecs.sh")
 FIXTURE = Path(__file__).with_name("host-command.sh")
 BUILD = SCRIPT.parent / "scripts" / "build-install.sh"
 
@@ -60,7 +61,7 @@ class Provisioning(unittest.TestCase):
         for directory in ("bin", "etc/zypp", "home/alice", "local", "state"):
             (self.root / directory).mkdir(parents=True)
         for command in (
-            "dracut", "findmnt", "flatpak", "hostnamectl", "rpm", "sdbootutil",
+            "dracut", "findmnt", "flatpak", "gst-inspect-1.0", "hostnamectl", "rpm", "sdbootutil",
             "set_polkit_default_privs", "snapper", "sudo", "systemctl",
             "update-bootloader", "usermod", "zypper",
         ):
@@ -123,7 +124,7 @@ class Provisioning(unittest.TestCase):
         self.assertEqual(calls[-1], "systemctl reboot")
         self.assertEqual(calls.count("systemctl reboot"), 1)
         self.assertTrue(any("--download-only" in call for call in calls))
-        self.assertFalse(any("cuda-compiler" in call or "addrepo" in call for call in calls))
+        self.assertFalse(any("cuda-compiler" in call or ("addrepo" in call and call.endswith(" cuda")) for call in calls))
         self.assertIn("usermod -aG wheel -s /usr/bin/fish -- alice", calls)
         self.assertIn("flatpak remote-add --user --if-not-exists flathub "
                       "https://dl.flathub.org/repo/flathub.flatpakrepo", calls)
@@ -189,3 +190,36 @@ class Provisioning(unittest.TestCase):
         self.assertEqual(
             self.read("home/alice/.config/fish/config.fish"), "set -gx TEST value\n"
         )
+
+    def test_standalone_codecs_preserve_defaults_and_reuse_repo(self):
+        config = self.root / "home/alice/.config"
+        config.mkdir()
+        (config / "chromium-flags.conf").write_text("--custom-flag\n")
+
+        for _ in range(2):
+            result = self.run_installer("--skip-player", script_text=CODECS.read_text())
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        calls = self.read("state/calls")
+        self.assertEqual(calls.count("addrepo "), 1)
+        self.assertIn("modifyrepo --enable --refresh --gpgcheck --priority 90 packman-essentials", calls)
+        self.assertNotIn("systemctl reboot", calls)
+        self.assertFalse((config / "mpv").exists())
+        self.assertEqual((config / "chromium-flags.conf").read_text(), "--custom-flag\n")
+
+    def test_packman_skew_preserves_the_official_baseline(self):
+        for failure in ("abi", "missing-rpm"):
+            with self.subTest(failure=failure):
+                result = self.run_installer(failure=failure, script_text=CODECS.read_text())
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("[WARN] Packman codecs deferred", result.stdout)
+                self.assertNotIn("[ OK ] libavcodec62", result.stdout)
+                self.assertTrue((self.root / "state/mpv").exists())
+
+    def test_codec_failures_abort_before_reboot_or_vendor_switch(self):
+        for failure, flags in (("abi", ["--strict"]), ("io", []), ("mesa-switch", [])):
+            with self.subTest(failure=failure):
+                result = self.run_installer("--skip-cuda", *flags, failure=failure)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("[FAIL]", result.stderr)
+                self.assertFalse((self.root / "state/packman-codecs").exists())
+                self.assertNotIn("systemctl reboot", self.read("state/calls"))

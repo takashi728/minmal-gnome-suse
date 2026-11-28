@@ -44,13 +44,6 @@ end
 FISH
 }
 
-as_target_user() {
-    local target_user=$1
-    shift
-    sudo -H -u "$target_user" -- env -u XDG_CONFIG_HOME -u XDG_DATA_HOME \
-        -u XDG_CACHE_HOME -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS "$@"
-}
-
 async_user_shell() {
     local target_user=$1
     if ! grep -qxF /usr/bin/fish /etc/shells; then

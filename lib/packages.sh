@@ -1,12 +1,8 @@
-zypp() {
-    LC_ALL=C ZYPP_PCK_PRELOAD=1 zypper --non-interactive "$@"
-}
-
 add_cuda_repo() {
     local url=https://developer.download.nvidia.com/compute/cuda/repos/suse16/x86_64/
     local repos repo_url
     repos=$(zypp --no-refresh repos --uri)
-    repo_url=$(cuda_repo_url <<<"$repos")
+    repo_url=$(repository_url cuda <<<"$repos")
     if [[ -z $repo_url ]]; then
         zypp addrepo --check --refresh --no-gpgcheck "$url" cuda
     elif [[ ${repo_url%/} == "${url%/}" ]]; then

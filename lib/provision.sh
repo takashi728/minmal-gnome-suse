@@ -1,29 +1,29 @@
 provision() {
     set -Eeuo pipefail
 
-    local options reboot cuda_mode
+    local options reboot cuda_mode skip_player strict
     if ! options=$(parse_install_options "$@"); then
         printf '%s\n' "$options" >&2
         exit 2
     fi
     if [[ $options == help ]]; then
-        printf '%s\n' 'Usage: bash install.sh [--no-reboot] [--skip-cuda | --full-cuda]'
+        printf '%s\n' 'Usage: bash install.sh [--no-reboot] [--skip-cuda | --full-cuda] [--skip-player] [--strict]'
         return
     fi
-    IFS=' ' read -r reboot cuda_mode <<<"$options"
+    IFS=' ' read -r reboot cuda_mode skip_player strict <<<"$options"
 
     # main has already been parsed in full. Child processes need no script input.
     exec </dev/null
-    with_worker_lifecycle provision_host "$reboot" "$cuda_mode" "$@"
+    with_worker_lifecycle report_failure provision_host "$reboot" "$cuda_mode" "$skip_player" "$strict" "$@"
 }
 
 provision_host() {
-    local reboot=$1 cuda_mode=$2
-    shift 2
+    local reboot=$1 cuda_mode=$2 skip_player=$3 strict=$4
+    shift 4
 
     validate_host
     if (( EUID != 0 )); then
-        provision_as_root "$@"
+        provision_as_root main "$@"
         exit 0
     fi
 
@@ -62,6 +62,8 @@ provision_host() {
         cuda_status="$cuda_release ($cuda_mode)"
     fi
     driver_version=$(installed_driver_version)
+
+    provision_codecs "$target_user" "$skip_player" "$strict"
 
     log "Finalizing the desktop for $target_user and rebuilding the initramfs."
     start_worker "$log_dir" async_user_shell "$target_user"
