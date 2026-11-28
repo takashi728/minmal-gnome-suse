@@ -7,6 +7,16 @@ from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[1] / "install.sh"
 FIXTURE = Path(__file__).with_name("host-command.sh")
+BUILD = SCRIPT.parent / "scripts" / "build-install.sh"
+
+
+class InstallerBuild(unittest.TestCase):
+    def test_standalone_installer_matches_the_modules(self):
+        result = subprocess.run(
+            ["bash", BUILD, "--check"], text=True, capture_output=True
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 class InstallerCLI(unittest.TestCase):
